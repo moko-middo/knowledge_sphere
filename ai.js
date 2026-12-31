@@ -1,5 +1,5 @@
 // Gemini の呼び出し。書いた内容とキーは、この端末から Google にだけ送る
-import { GENRES, groundingOf, parseJson } from "./logic.js";
+import { GENRES, groundingOf, keyError, parseJson } from "./logic.js";
 const API = "https://generativelanguage.googleapis.com/v1beta/models/";
 const MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest"];
 export class AIError extends Error { constructor(msg, status = 0) { super(msg); this.status = status; } }
@@ -15,7 +15,7 @@ async function call(key, model, body) {
   const d = await res.json().catch(() => ({}));
   if (!res.ok) {
     const s = res.status, msg = String(d?.error?.message || "").slice(0, 140);
-    if (s === 401 || s === 403 || /api key/i.test(msg)) throw new AIError("Geminiのキーが使えませんでした。設定で確認してください。", 401);
+    if (s === 401 || s === 403 || /api key/i.test(msg)) throw new AIError(keyError(s, (d?.error?.details || []).map((x) => x.reason).filter(Boolean).join(), msg), 401);
     if (s === 429) throw new AIError("AIの無料枠の上限に達したようです。しばらく待つか、自分で書いて置いてください。", s);
     throw new AIError(s >= 500 ? "AIが混み合っています。少し待ってもう一度試してください。" : `AIがエラーを返しました（${s}）${msg}`, s);
   }

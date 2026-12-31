@@ -76,6 +76,25 @@ export const bend = (p, q) => {
   return `M${p.x} ${p.y}Q${mx + (CX - mx) * 0.22} ${my + (CY - my) * 0.22} ${q.x} ${q.y}`;
 };
 
+/* ---- Gemini のキー ---- */
+/** 貼り付けで混じる空白・改行・引用符を取る */
+export const cleanKey = (k) => String(k).replace(/[\s\u200b-\u200d\ufeff"'「」]/g, "");
+/** 画面の省略表示を写したものなど、キーの形でなければ理由を返す */
+export function keyProblem(k) {
+  if (/…|\.\.\.|\*|•/.test(k)) return "途中が省略されたキーのようです。AI Studioのコピーボタンで、全部をコピーしてください。";
+  if (!/^[\w.\-]+$/.test(k)) return "キーに使えない文字が入っています。コピーし直してください。";
+  return k.length < 30 ? `キーが短すぎます（${k.length}文字）。途中で切れていないか確かめてください。` : "";
+}
+export const keyHint = (k) => (k.length > 12 ? `${k.slice(0, 3)}…${k.slice(-4)}（${k.length}文字）` : `${k.length}文字`);
+/** Google が断った理由を、次にすることがわかる言葉にする */
+export function keyError(status, reason, msg) {
+  const code = `［${status} ${reason || "理由なし"}］`;
+  if (/REFERRER|IP_ADDRESS|ANDROID|IOS/.test(reason)) return `このキーには、使える場所の制限がかかっています。制限のないキーを作ってください。${code}`;
+  if (/SERVICE_BLOCKED|SERVICE_DISABLED/.test(reason)) return `このキーのプロジェクトでは、Gemini APIが使えない設定です。AI Studioで新しいプロジェクトを選んで作り直してください。${code}`;
+  if (/ACCESS_TOKEN_TYPE_UNSUPPORTED|API_KEY_INVALID|CREDENTIALS_MISSING/.test(reason) || /not valid/i.test(msg)) return `Googleに「正しくないキー」と言われました。写し間違いか、消したキーかもしれません。コピーし直してください。${code}`;
+  return `Googleにキーを断られました。${code}${String(msg).slice(0, 140)}`;
+}
+
 /* ---- AI の返事 ---- */
 /** 【見出し】本文 の形を分ける。見出しがなければ全体を 1 つに */
 export function sections(text) {

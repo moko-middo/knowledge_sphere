@@ -1,4 +1,4 @@
-import { GENRES, cleanSub, layout, pairKey, pickSimilar, readState, sections, shortTitle } from "./logic.js";
+import { GENRES, cleanKey, cleanSub, keyHint, keyProblem, layout, pairKey, pickSimilar, readState, sections, shortTitle } from "./logic.js";
 import * as store from "./store.js";
 import * as ai from "./ai.js";
 import { createBoard, esc } from "./board.js";
@@ -132,7 +132,13 @@ function hits() {
 function settings() {
   job = { step: "home" }; const m = store.meta(), own = store.ownKey();
   sheet("設定", `<h3>データの控え</h3><p class="note">玉はこの端末のブラウザの中だけにあります。ブラウザのデータを消すと一緒に消えるので、ときどきドライブに控えを送ってください。最後に送った日：${m.at ? new Date(m.at).toLocaleDateString("ja-JP") : "まだ"}</p><div class="row">${btn("share", "Googleドライブに保存", "go")}${btn("import", "ファイルから戻す")}${store.before() ? btn("undo", "戻す前の状態にする", "text") : ""}</div>
-<h3>Geminiのキー</h3><p class="note">${own ? "このアプリ用のキーを使っています。" : store.geminiKey() ? "英語のアプリで入れたキーを使っています。" : "まだありません。"}キーは控えのファイルには入りません。調べるときは、書いた内容がGoogleのAIに送られます。</p><label for="key">${own || store.geminiKey() ? "別のキーにするとき" : "キー"}</label><div class="line"><input id="key" type="password" autocomplete="off" placeholder="AIza…">${btn("setkey", "保存")}</div><div class="row">${store.geminiKey() ? btn("ping", "使えるか確かめる") : ""}${own ? btn("delkey", "キーを消す", "text") : ""}</div>`);
+<h3>Geminiのキー</h3><p class="note">${own ? "このアプリ用のキーを使っています。" : store.geminiKey() ? "英語のアプリで入れたキーを使っています。" : "まだありません。"}${store.geminiKey() ? `いま使うキー：${esc(keyHint(store.geminiKey()))}。` : ""}キーは控えのファイルには入りません。調べるときは、書いた内容がGoogleのAIに送られます。</p><label for="key">${own || store.geminiKey() ? "別のキーにするとき" : "キー"}</label><div class="line"><input id="key" type="password" autocomplete="off" placeholder="コピーしたキーを貼る">${btn("setkey", "保存")}</div><div class="row">${btn("ping", "使えるか確かめる")}${own ? btn("delkey", "キーを消す", "text") : ""}</div><p id="keymsg" class="warn" role="alert"></p>`);
+}
+/** 欄に貼ってあるキーを保存する。形がおかしければ理由を出して false */
+function takeKey() {
+  const k = cleanKey($("key").value); if (!k) return true;
+  const bad = keyProblem(k); if (bad) { $("keymsg").textContent = bad; return false; }
+  store.setKey(k); settings(); return true;
 }
 async function share() {
   const d = new Date(), p = (n) => String(n).padStart(2, "0"), name = `sphere-backup-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.txt`;
@@ -176,8 +182,8 @@ const ACT = {
   place, put, rewrite: () => { const c = card(job.id); if (done(c)) { job.check = ""; drawPlace(c, c); } else write(c.id); },
   del() { const i = job.id, c = card(i); if (!confirm(`「${c.t}」を消しますか？つながりも消えます。`)) return; S.cards = S.cards.filter((x) => x.id !== i); const has = (l) => l.a === i || l.b === i; S.links = S.links.filter((l) => !has(l)); S.asks = S.asks.filter((l) => !has(l)); S.no = S.no.filter((k) => !k.split("|").includes(i)); save(); job = null; closeSheet(); go({ m: "home" }); },
   import: () => $("file").click(), undo() { const b = store.before(); if (b && confirm(`戻す前の状態（${b.cards.length}件）にしますか？`)) { store.keepBefore(S); S = b; save(); closeSheet(); go({ m: "home" }); } },
-  setkey() { const k = $("key").value.trim(); if (k) { store.setKey(k); settings(); toast("保存しました"); } }, delkey() { store.setKey(""); settings(); },
-  async ping(d, b) { b.disabled = true; b.textContent = "確かめています…"; try { await ai.ping(store.geminiKey()); toast("使えます"); } catch (e) { toast(e.message); } b.disabled = false; b.textContent = "使えるか確かめる"; },
+  setkey() { if ($("key").value.trim() && takeKey()) toast("保存しました"); }, delkey() { store.setKey(""); settings(); },
+  async ping() { if (!takeKey()) return; if (!store.geminiKey()) { $("keymsg").textContent = "先にキーを貼ってください。"; return; } const b = $("sheetBody").querySelector("[data-act=ping]"), msg = $("keymsg"); msg.textContent = ""; b.disabled = true; b.textContent = "確かめています…"; try { await ai.ping(store.geminiKey()); toast("使えます"); } catch (e) { msg.textContent = e.message; } b.disabled = false; b.textContent = "使えるか確かめる"; },
 };
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (b) ACT[b.dataset.act](b.dataset, b); });
 $("sheetBody").addEventListener("input", (e) => {
