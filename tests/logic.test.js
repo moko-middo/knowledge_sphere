@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GENRES, cleanKey, keyError, keyProblem, empty, layout, pairKey, parseJson, pickSimilar, readState, ringOf, sections, groundingOf, shortTitle } from "../logic.js";
+import { GENRES, cleanKey, keyError, keyProblem, empty, layout, pairKey, parseJson, pickSimilar, readState, ringOf, sections, groundingOf, shortTitle, tidied } from "../logic.js";
 const c = (id, more = {}) => ({ id, q: "なんで？", a: "こういうこと", t: id, at: 1, g: 0, sub: "Law", done: 1, ...more });
 
 test("控えを書き出して読むと同じに戻る", () => {
@@ -34,6 +34,12 @@ test("似ている候補は、ない玉・自分・つないだ・断ったも�
   const s = { ...empty(), cards: "abcdefgh".split("").map((i) => c(i)), links: [{ a: "b", b: "a", r: "" }], no: [pairKey("a", "c")] };
   assert.deepEqual(pickSimilar(["zz", "a", "b", "c", "d", "d", "e", "f", "g"].map((id) => ({ id, reason: "同じ話" })), "a", s).map((x) => x.b), ["d", "e", "f"]);
   assert.deepEqual(pickSimilar(null, "a", s), []);
+});
+test("整えた文は、空・要約・書き足しなら使わない", () => {
+  const raw = "えっとなんか金利がさ上がると円がたかくなるってことかなと";
+  assert.equal(tidied(raw, " 金利が上がると、円が高くなるってことかなと。 ", 4000), "金利が上がると、円が高くなるってことかなと。");
+  for (const x of [undefined, "", "金利の話", raw.repeat(3)]) assert.equal(tidied(raw, x, 4000), raw);
+  assert.equal(tidied("あいう", "あいうえ", 3), "あいう");
 });
 test("名前は12字まで", () => assert.equal(shortTitle("あ".repeat(13)), "あ".repeat(12) + "…"));
 test("キーは AQ. でも AIza でも通し、切れたものは断る", () => {

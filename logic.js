@@ -116,6 +116,11 @@ export function parseJson(text) {
   if (a < 0 || b < a) return null;
   try { return JSON.parse(s.slice(a, b + 1)); } catch { return null; }
 }
+/** 整えた文を使う。空・短すぎ・長すぎ（要約や書き足しの疑い）なら元の文のまま */
+export function tidied(raw, out, max) {
+  const r = String(raw).trim(), t = typeof out === "string" ? out.trim() : "";
+  return t && t.length <= max && t.length >= r.length * 0.4 && t.length <= r.length * 1.4 + 15 ? t : r;
+}
 /** 似ている候補を、実在する・まだつないでいない・断っていないものだけにする */
 export function pickSimilar(list, id, state) {
   const ok = new Set(state.cards.filter((c) => c.done !== undefined && c.id !== id).map((c) => c.id));

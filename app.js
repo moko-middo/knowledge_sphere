@@ -1,4 +1,4 @@
-import { GENRES, cleanKey, cleanSub, keyHint, keyProblem, layout, pairKey, pickSimilar, readState, sections, shortTitle } from "./logic.js";
+import { GENRES, cleanKey, cleanSub, keyHint, keyProblem, layout, pairKey, pickSimilar, readState, sections, shortTitle, tidied } from "./logic.js";
 import * as store from "./store.js";
 import * as ai from "./ai.js";
 import { createBoard, esc } from "./board.js";
@@ -94,22 +94,25 @@ async function place() {
   if (!c) return toast("ひっかかったことを書いてください");
   if (!c.a.trim()) { $("fa").focus(); return toast("納得したことを、自分の言葉で一行だけ"); }
   let d = null;
-  if (store.geminiKey()) { j.busy = "置き場所と、似ている玉をさがしています…"; j.err = ""; drawWrite(); try { d = await ai.place(store.geminiKey(), c, S.cards, subsNow()); } catch (e) { toast(e.message); } j.busy = ""; }
+  if (store.geminiKey()) { j.busy = "文を整えて、置き場所と似ている玉をさがしています…"; j.err = ""; drawWrite(); try { d = await ai.place(store.geminiKey(), c, S.cards, subsNow()); } catch (e) { toast(e.message); } j.busy = ""; }
   if (!open(j) || !card(c.id)) return;
   keep();
   j.step = "home"; j.similar = d?.similar || []; j.check = String(d?.check || "").slice(0, 200);
-  drawPlace(card(c.id), { t: String(d?.title || "").trim().slice(0, 20) || c.t, g: Math.max(0, GENRES.findIndex((g) => g.n === d?.genre)), sub: cleanSub(d?.sub) }, !!d);
+  const now = card(c.id), q = tidied(now.q, d?.q, 1000), a = tidied(now.a, d?.a, 4000);
+  job.raw = q !== now.q.trim() || a !== now.a.trim() ? { q: now.q, a: now.a } : null;
+  drawPlace({ ...now, q, a }, { t: String(d?.title || "").trim().slice(0, 20) || c.t, g: Math.max(0, GENRES.findIndex((g) => g.n === d?.genre)), sub: cleanSub(d?.sub) }, !!d);
 }
+const tidyRow = () => job.raw ? `<span class="note">音声入力の乱れを整えました。</span>${btn("untidy", "元の文に戻す", "text")}` : btn("tidy", "文を整える");
 const subOptions = (g, sub) => { const s = subsNow()[g]; if (sub && !s.includes(sub)) s.push(sub); return s.map((t) => `<option ${t === sub ? "selected" : ""}>${esc(t)}</option>`).join("") + '<option value="">新しい場所をつくる…</option>'; };
 function drawPlace(c, p, byAI) {
   sheet(done(c) ? "直す" : "ここに置く？", (job.check ? `<p class="warn">ここは違うかも：${esc(job.check)}</p><div class="row">${btn("rewrite", "書き直す")}</div>` : "")
-    + (done(c) ? `<label for="eq">ひっかかった</label><textarea id="eq" rows="2" maxlength="1000">${esc(c.q)}</textarea><label for="ea">こういうことだと納得した</label><textarea id="ea" rows="4" maxlength="4000">${esc(c.a)}</textarea>` : byAI ? "" : '<p class="note">AIなしで置きます。場所を選んでください。</p>')
-    + `<label for="ft">玉の名前</label><input id="ft" maxlength="20" value="${esc(p.t)}"><label for="fg">ジャンル</label><select id="fg">${GENRES.map((g, i) => `<option value="${i}" ${i === p.g ? "selected" : ""}>${g.n}（${g.ja}）</option>`).join("")}</select><label for="fs">その中のどこ？</label><select id="fs">${subOptions(p.g, p.sub)}</select><div id="newsub" hidden><label for="fn">新しい場所の名前</label><input id="fn" maxlength="24" placeholder="Tennis"></div><div class="row">${btn("put", done(c) ? "保存" : "ここに置く", "go")}${done(c) ? btn("del", "この玉を消す", "text") : btn("rewrite", "戻る", "text")}</div>`);
+    + (done(c) || byAI ? "" : '<p class="note">AIなしで置きます。場所を選んでください。</p>')
+    + `<label for="eq">ひっかかった</label><textarea id="eq" rows="2" maxlength="1000">${esc(c.q)}</textarea><label for="ea">こういうことだと納得した</label><textarea id="ea" rows="4" maxlength="4000">${esc(c.a)}</textarea><div class="row" id="tidyrow">${tidyRow()}</div><label for="ft">玉の名前</label><input id="ft" maxlength="20" value="${esc(p.t)}"><label for="fg">ジャンル</label><select id="fg">${GENRES.map((g, i) => `<option value="${i}" ${i === p.g ? "selected" : ""}>${g.n}（${g.ja}）</option>`).join("")}</select><label for="fs">その中のどこ？</label><select id="fs">${subOptions(p.g, p.sub)}</select><div id="newsub" hidden><label for="fn">新しい場所の名前</label><input id="fn" maxlength="24" placeholder="Tennis"></div><div class="row">${btn("put", done(c) ? "保存" : "ここに置く", "go")}${done(c) ? btn("del", "この玉を消す", "text") : btn("rewrite", "戻る", "text")}</div>`);
 }
 function put() {
   const c = card(job.id), sub = cleanSub($("fs").value || $("fn").value), first = c && !done(c); if (!c) return closeSheet();
   if (!sub) { $("fn").focus(); return toast("新しい場所の名前を書いてください"); }
-  if (!first) { const q = $("eq").value.trim(), a = $("ea").value.trim(); if (!q || !a) return toast("ひっかかった・納得した、の両方が要ります"); c.q = q; c.a = a; }
+  const q = $("eq").value.trim(), a = $("ea").value.trim(); if (!q || !a) return toast("ひっかかった・納得した、の両方が要ります"); c.q = q; c.a = a;
   Object.assign(c, { t: $("ft").value.trim() || shortTitle(c.q), g: +$("fg").value, sub });
   if (first) { c.done = Date.now(); S.asks.unshift(...pickSimilar(job.similar, c.id, S)); }
   save(); job = null; closeSheet(); go({ m: "card", id: c.id }, { lit: c.id });
@@ -179,7 +182,22 @@ const ACT = {
   joinok() { const { a, b } = job, r = $("why").value.trim(); if (!r) return toast("似ているところを一言だけ"); if (!linked(a, b)) S.links.push({ a, b, r, at: Date.now() }); S.asks = asks(); save(); closeSheet(); go({ m: "link", a, b, now: 1 }, { link: a + b, lit: a + "|" + b }); },
   research: () => research(), more: () => { const q = $("fm").value.trim(); if (q) research(q); },
   later() { if (!keep(true)) return toast("ひっかかったことを書いてください"); closeSheet(); toast("「ひっかかり中」に入れました"); },
-  place, put, rewrite: () => { const c = card(job.id); if (done(c)) { job.check = ""; drawPlace(c, c); } else write(c.id); },
+  place, put, rewrite: () => { const c = card(job.id); if (done(c)) { job.check = ""; drawPlace(c, c); } else { c.q = $("eq").value.trim() || c.q; c.a = $("ea").value.trim() || c.a; save(); write(c.id); } },
+  async tidy(d, b) {
+    if (!store.geminiKey()) return toast("設定でGeminiのキーを入れてください");
+    const j = job, q = $("eq").value, a = $("ea").value, here = () => open(j) && b.isConnected; if (!q.trim() || !a.trim()) return toast("ひっかかった・納得した、の両方が要ります");
+    b.disabled = true; b.textContent = "整えています…";
+    try {
+      const r = await ai.tidy(store.geminiKey(), { ...card(j.id), q, a }); if (!here()) return;
+      if ($("eq").value !== q || $("ea").value !== a) toast("途中で書きかえたので、整えずに残しました");
+      else {
+        const nq = tidied(q, r.q, 1000), na = tidied(a, r.a, 4000);
+        if (nq === q.trim() && na === a.trim()) toast("直すところはありませんでした"); else { j.raw = { q, a }; $("eq").value = nq; $("ea").value = na; }
+      }
+    } catch (e) { toast(e.message); }
+    if (here()) $("tidyrow").innerHTML = tidyRow();
+  },
+  untidy() { $("eq").value = job.raw.q; $("ea").value = job.raw.a; job.raw = null; $("tidyrow").innerHTML = tidyRow(); },
   del() { const i = job.id, c = card(i); if (!confirm(`「${c.t}」を消しますか？つながりも消えます。`)) return; S.cards = S.cards.filter((x) => x.id !== i); const has = (l) => l.a === i || l.b === i; S.links = S.links.filter((l) => !has(l)); S.asks = S.asks.filter((l) => !has(l)); S.no = S.no.filter((k) => !k.split("|").includes(i)); save(); job = null; closeSheet(); go({ m: "home" }); },
   import: () => $("file").click(), undo() { const b = store.before(); if (b && confirm(`戻す前の状態（${b.cards.length}件）にしますか？`)) { store.keepBefore(S); S = b; save(); closeSheet(); go({ m: "home" }); } },
   setkey() { if ($("key").value.trim() && takeKey()) toast("保存しました"); }, delkey() { store.setKey(""); settings(); },
