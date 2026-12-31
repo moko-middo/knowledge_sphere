@@ -1,0 +1,4 @@
+node_modules/
+_site/
+# 控えのファイルを間違って公開しないため
+sphere-backup*

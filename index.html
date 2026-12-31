@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="theme-color" content="#080d0f">
+<title>Sphere</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>Sphere</h1><button type="button" class="text" data-act="settings">設定</button><button type="button" class="go" data-act="new">New</button></header>
+<div id="stage">
+<svg id="svg" role="group" aria-label="知識の盤"><defs>
+<radialGradient id="orb"><stop offset="0" stop-color="#fffdf6"/><stop offset=".25" stop-color="#ece7da"/><stop offset=".62" stop-color="#d9d6cb" stop-opacity=".4"/><stop offset=".9" stop-color="#d9d6cb" stop-opacity=".18"/><stop offset="1" stop-color="#f3efe4" stop-opacity=".95"/></radialGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#d6ddd2" stop-opacity=".5"/><stop offset="1" stop-color="#8fa9a3" stop-opacity="0"/></radialGradient>
+</defs><g id="world"></g></svg>
+<div id="zoom"><button type="button" id="zin" aria-label="拡大">＋</button><button type="button" id="zout" aria-label="縮小">－</button><button type="button" id="zall" aria-label="全体を見る">◎</button></div>
+</div>
+<section id="panel" aria-live="polite"></section>
+<dialog id="sheet" aria-labelledby="sheetTitle"><div class="head"><h2 id="sheetTitle"></h2><button type="button" id="sheetX">閉じる</button></div><div id="sheetBody"></div></dialog>
+<input type="file" id="file" accept=".txt,.json,text/plain,application/json" hidden>
+<div id="toast" role="status" popover="manual"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
