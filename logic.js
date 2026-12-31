@@ -26,6 +26,9 @@ export function readState(raw) {
     const placed = Number.isInteger(c.g) && c.g >= 0 && c.g < GENRES.length && !!cleanSub(c.sub) && !!str(c.a, 1);
     const n = { id: c.id, q: str(c.q, 1000), a: str(c.a, 4000), t: str(c.t, 40) || shortTitle(c.q), at: Number(c.at) || 0 };
     if (placed) Object.assign(n, { g: c.g, sub: cleanSub(c.sub), done: Number(c.done) || n.at });
+    else if (c.sent === true && n.a.trim()) n.sent = true;                                  // AIの順番待ち
+    if (placed && str(c.check, 1)) n.check = str(c.check, 200);
+    if (placed && isObj(c.raw) && str(c.raw.q, 1) && str(c.raw.a, 1)) n.raw = { q: str(c.raw.q, 1000), a: str(c.raw.a, 4000) };   // 整える前の文
     if (Array.isArray(c.notes)) n.notes = c.notes.filter(isObj).slice(0, 20).map(cleanNote);
     ids.add(c.id); out.cards.push(n);
   }

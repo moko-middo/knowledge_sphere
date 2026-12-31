@@ -30,6 +30,7 @@ function panel() {
   if (view.m === "home") {
     h = n ? `<h2>これと似てない？が${n}件あります</h2>` : total ? `<h2>${total}玉、${S.links.length}本のつながり</h2>` : `<h2>まだ、なにもない盤です</h2><p class="note">ニュースや人の話で「ん？」と思ったら、右上の New から。</p>`;
     h += `<div class="row">${n ? btn("ask", "見てみる", "go") : ""}${p ? btn("pending", `ひっかかり中 ${p}`) : ""}${total ? btn("list", "さがす") : btn("new", "ひっかかったことを書く", "go")}</div>`;
+    const w = pending().filter((c) => c.sent).length; if (w) h += `<p class="note remind">${working ? "AIが整えています" : "AIの順番待ち"}：${w}件</p>`;
     if (needsBackup()) h += `<p class="note remind">しばらく控えを取っていません。${btn("share", "Googleドライブに保存")}</p>`;
   }
   if (view.m === "genre") {
@@ -44,6 +45,7 @@ function panel() {
   if (view.m === "card") {
     const c = card(view.id), L = S.links.filter((l) => l.a === c.id || l.b === c.id);
     h = `<h2>${esc(c.t)}</h2><p class="note">${GENRES[c.g].n}＞${esc(c.sub)}　${new Date(c.done).toLocaleDateString("ja-JP")}</p><dl><dt>ひっかかった</dt><dd>${lines(c.q)}</dd><dt>こういうことだと納得した</dt><dd>${lines(c.a)}</dd></dl>`
+      + (c.check ? `<p class="warn">ここは違うかも：${esc(c.check)}</p>` : "")
       + (c.notes?.length ? `<details><summary>調べた内容</summary>${c.notes.map(note).join("")}</details>` : "")
       + (L.length ? `<div class="links">${L.map((l) => { const o = l.a === c.id ? l.b : l.a; return btn("card", `<b>${esc(card(o).t)}</b>どちらも、${esc(l.r)}`, "", `data-id="${o}"`); }).join("")}</div>` : "")
       + `<div class="row">${btn("find", "似ている玉をさがす")}${btn("join", "自分でつなぐ")}${btn("edit", "直す")}${btn("home", "全体に戻る", "text")}</div>`;
@@ -59,7 +61,7 @@ const note = (n) => `<div class="found">${n.ask ? `<p class="q">${lines(n.ask)}<
 function sheet(title, html) { $("sheetTitle").textContent = title; $("sheetBody").innerHTML = html; if (!$("sheet").open) $("sheet").showModal(); }
 const closeSheet = () => $("sheet").open && $("sheet").close();
 const open = (j) => $("sheet").open && job === j;
-function write(id) { job = { id, step: "write", busy: "", err: "" }; drawWrite(); if (!id) $("fq").focus(); }
+function write(id) { const c = card(id); job = { id, step: "write", busy: "", err: "", sent: !!c?.sent }; if (c?.sent) { delete c.sent; save(); } drawWrite(); if (!id) $("fq").focus(); }
 function drawWrite() {
   const c = card(job.id) || { q: job.q || "", a: "", notes: [] }, wait = job.busy, had = c.notes?.length, dis = wait ? "disabled" : "";
   let h = `<label for="fq">ひっかかった</label><textarea id="fq" rows="2" maxlength="1000" placeholder="なんで？あやしい、と思ったこと">${esc(c.q)}</textarea>`;
@@ -67,7 +69,7 @@ function drawWrite() {
   if (wait) h += `<p class="busy" role="status">${wait}</p>`;
   if (job.err) h += `<p class="warn" role="alert">${esc(job.err)}${store.geminiKey() ? "" : " " + btn("settings", "設定をひらく")}</p>`;
   if (had) h += c.notes.map(note).join("") + `<label for="fm">もう少し聞く</label><div class="line"><input id="fm" maxlength="500" placeholder="それって誰が決めたの？" value="${esc(job.more || "")}">${btn("more", "聞く", "", dis)}</div>`;
-  h += `<label for="fa">こういうことだと納得した</label><textarea id="fa" rows="4" maxlength="4000" placeholder="友だちに話すつもりで、自分の言葉で">${esc(c.a)}</textarea><div class="row">${btn("place", "盤に置く", had ? "go" : "", dis)}${c.id ? btn("del", "消す", "text", dis) : ""}</div>`;
+  h += `<label for="fa">こういうことだと納得した</label><textarea id="fa" rows="4" maxlength="4000" placeholder="友だちに話すつもりで、自分の言葉で">${esc(c.a)}</textarea><div class="row">${btn("place", "盤に置く", had ? "go" : "", dis)}${job.sent ? btn("manual", "AIなしで置く", "", dis) : ""}${c.id ? btn("del", "消す", "text", dis) : ""}</div>`;
   const top = $("sheetBody").scrollTop; sheet("New", h); $("sheetBody").scrollTop = top;
 }
 /** 入力中の文字を保存する。まだ玉がなければここで作る */
@@ -89,34 +91,60 @@ async function research(question = "") {
   } catch (e) { j.err = e.message; }
   j.busy = ""; if (open(j)) { const more = j.err ? $("fm")?.value : ""; keep(); j.more = more || ""; drawWrite(); } else if (!j.err) toast("調べ終わりました。「ひっかかり中」にあります"); if (view.m === "home") panel();
 }
-async function place() {
-  const j = job, c = keep(true);
+/** 送るだけ。整える・置き場所を決めるのは裏で work() がやる */
+function place() {
+  const c = keep(true);
   if (!c) return toast("ひっかかったことを書いてください");
   if (!c.a.trim()) { $("fa").focus(); return toast("納得したことを、自分の言葉で一行だけ"); }
-  let d = null;
-  if (store.geminiKey()) { j.busy = "文を整えて、置き場所と似ている玉をさがしています…"; j.err = ""; drawWrite(); try { d = await ai.place(store.geminiKey(), c, S.cards, subsNow()); } catch (e) { toast(e.message); } j.busy = ""; }
-  if (!open(j) || !card(c.id)) return;
-  keep();
-  j.step = "home"; j.similar = d?.similar || []; j.check = String(d?.check || "").slice(0, 200);
-  const now = card(c.id), q = tidied(now.q, d?.q, 1000), a = tidied(now.a, d?.a, 4000);
-  job.raw = q !== now.q.trim() || a !== now.a.trim() ? { q: now.q, a: now.a } : null;
-  drawPlace({ ...now, q, a }, { t: String(d?.title || "").trim().slice(0, 20) || c.t, g: Math.max(0, GENRES.findIndex((g) => g.n === d?.genre)), sub: cleanSub(d?.sub) }, !!d);
+  if (!store.geminiKey()) return manual();
+  c.sent = true; save(); job = null; closeSheet(); toast("受け取りました。AIが整えて盤に置きます"); work();
+}
+function manual() {
+  const c = keep(true); if (!c?.a.trim()) return toast("納得したことを、自分の言葉で一行だけ");
+  job = { id: c.id, step: "home" }; drawPlace(c, { t: c.t, g: 0, sub: "" });
+}
+/** 送った玉を開いて閉じただけなら、また順番に戻す */
+function resend() { const c = job?.sent && card(job.id); if (c && !done(c) && c.a.trim()) { c.sent = true; save(); work(); } }
+let working = false;
+/** 送られた玉を順に整えて盤に置く。閉じたり圏外だったりで残ったものは、次に開いたときに続ける */
+async function work() {
+  if (working || !store.geminiKey()) return;
+  working = true; const failed = new Set(); let c;
+  while ((c = S.cards.find((x) => x.sent && !done(x) && !failed.has(x.id)))) {
+    const { id, q, a } = c;
+    try {
+      const d = await ai.place(store.geminiKey(), c, S.cards, subsNow()), now = card(id), g = GENRES.findIndex((x) => x.n === d.genre);
+      if (!now?.sent || done(now) || now.q !== q || now.a !== a) continue;   // 待つ間に開いた・書きかえた・消した
+      if (g < 0) throw new ai.AIError("AIの返事を読み取れませんでした。", 502);
+      const nq = tidied(q, d.q, 1000), na = tidied(a, d.a, 4000);
+      if (nq !== q.trim() || na !== a.trim()) now.raw = { q, a };
+      Object.assign(now, { q: nq, a: na, t: String(d.title || "").trim().slice(0, 20) || shortTitle(nq), g, sub: cleanSub(d.sub) || GENRES[g].sub[0], done: Date.now() });
+      delete now.sent; now.check = String(d.check || "").trim().slice(0, 200); if (!now.check) delete now.check;
+      S.asks.unshift(...pickSimilar(d.similar, id, S)); save();
+      if (["home", "genre"].includes(view.m)) go(view, { lit: id }); else board.show(S, view);
+      toast(`「${now.t}」を盤に置きました${now.check ? "。違うかもしれないところがあります" : ""}`);
+    } catch (e) {
+      failed.add(id); toast(`${e.message} 書いた内容は残っています。次に開いたときに続けます`);
+      if ([0, 401, 429].includes(e.status)) break;
+    }
+  }
+  working = false; if (view.m === "home") panel();
 }
 const tidyRow = () => job.raw ? `<span class="note">音声入力の乱れを整えました。</span>${btn("untidy", "元の文に戻す", "text")}` : btn("tidy", "文を整える");
 const subOptions = (g, sub) => { const s = subsNow()[g]; if (sub && !s.includes(sub)) s.push(sub); return s.map((t) => `<option ${t === sub ? "selected" : ""}>${esc(t)}</option>`).join("") + '<option value="">新しい場所をつくる…</option>'; };
-function drawPlace(c, p, byAI) {
-  sheet(done(c) ? "直す" : "ここに置く？", (job.check ? `<p class="warn">ここは違うかも：${esc(job.check)}</p><div class="row">${btn("rewrite", "書き直す")}</div>` : "")
-    + (done(c) || byAI ? "" : '<p class="note">AIなしで置きます。場所を選んでください。</p>')
+function drawPlace(c, p) {
+  sheet(done(c) ? "直す" : "ここに置く？", (c.check ? `<p class="warn">ここは違うかも：${esc(c.check)}</p>` : "")
+    + (done(c) ? "" : '<p class="note">AIなしで置きます。場所を選んでください。</p>')
     + `<label for="eq">ひっかかった</label><textarea id="eq" rows="2" maxlength="1000">${esc(c.q)}</textarea><label for="ea">こういうことだと納得した</label><textarea id="ea" rows="4" maxlength="4000">${esc(c.a)}</textarea><div class="row" id="tidyrow">${tidyRow()}</div><label for="ft">玉の名前</label><input id="ft" maxlength="20" value="${esc(p.t)}"><label for="fg">ジャンル</label><select id="fg">${GENRES.map((g, i) => `<option value="${i}" ${i === p.g ? "selected" : ""}>${g.n}（${g.ja}）</option>`).join("")}</select><label for="fs">その中のどこ？</label><select id="fs">${subOptions(p.g, p.sub)}</select><div id="newsub" hidden><label for="fn">新しい場所の名前</label><input id="fn" maxlength="24" placeholder="Tennis"></div><div class="row">${btn("put", done(c) ? "保存" : "ここに置く", "go")}${done(c) ? btn("del", "この玉を消す", "text") : btn("rewrite", "戻る", "text")}</div>`);
 }
 function put() {
   const c = card(job.id), sub = cleanSub($("fs").value || $("fn").value), first = c && !done(c); if (!c) return closeSheet();
   if (!sub) { $("fn").focus(); return toast("新しい場所の名前を書いてください"); }
   const q = $("eq").value.trim(), a = $("ea").value.trim(); if (!q || !a) return toast("ひっかかった・納得した、の両方が要ります"); c.q = q; c.a = a;
+  if (job.raw) c.raw = job.raw; else delete c.raw; delete c.check; delete c.sent;
   Object.assign(c, { t: $("ft").value.trim() || shortTitle(c.q), g: +$("fg").value, sub });
-  if (first) { c.done = Date.now(); S.asks.unshift(...pickSimilar(job.similar, c.id, S)); }
+  if (first) { c.done = Date.now(); }
   save(); job = null; closeSheet(); go({ m: "card", id: c.id }, { lit: c.id });
-  if (first) { const q = asks().find((x) => x.a === c.id); if (q) setTimeout(() => { if (view.m === "card" && view.id === c.id && !$("sheet").open) go({ m: "ask", ...q }); }, 1500); }
 }
 
 /* ---- さがす・つなぐ ---- */
@@ -128,7 +156,7 @@ function list(kind, opt = {}) {
 function hits() {
   const w = ($("find")?.value || "").trim().toLowerCase(), k = job.list, src = k === "pending" ? pending() : S.cards.filter((c) => done(c) && c.id !== job.from && (job.g === undefined || c.g === job.g) && !(k === "join" && linked(c.id, job.from))).sort((a, b) => b.done - a.done);
   const m = src.filter((c) => !w || [c.t, c.q, c.a, c.sub, GENRES[c.g]?.ja, GENRES[c.g]?.n].join(" ").toLowerCase().includes(w));
-  $("hits").innerHTML = m.map((c) => btn(k === "pending" ? "resume" : k === "join" ? "joinwith" : "card", `<b>${esc(k === "pending" ? c.q : c.t)}</b>${k === "pending" ? (c.notes?.length ? "調べた。あとは納得を書くだけ" : "まだ調べていない") : esc(c.a.slice(0, 60))}`, "", `data-id="${c.id}"`)).join("") || '<p class="note">見つかりません。</p>';
+  $("hits").innerHTML = m.map((c) => btn(k === "pending" ? "resume" : k === "join" ? "joinwith" : "card", `<b>${esc(k === "pending" ? c.q : c.t)}</b>${k === "pending" ? c.sent ? "送信ずみ。AIが整えて置きます" : (c.notes?.length ? "調べた。あとは納得を書くだけ" : "まだ調べていない") : esc(c.a.slice(0, 60))}`, "", `data-id="${c.id}"`)).join("") || '<p class="note">見つかりません。</p>';
 }
 
 /* ---- 設定・控え ---- */
@@ -141,7 +169,7 @@ function settings() {
 function takeKey() {
   const k = cleanKey($("key").value); if (!k) return true;
   const bad = keyProblem(k); if (bad) { $("keymsg").textContent = bad; return false; }
-  store.setKey(k); settings(); return true;
+  store.setKey(k); settings(); work(); return true;
 }
 async function share() {
   const d = new Date(), p = (n) => String(n).padStart(2, "0"), name = `sphere-backup-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.txt`;
@@ -165,13 +193,13 @@ $("file").addEventListener("change", async (e) => {
 
 /* ---- 操作 ---- */
 const ACT = {
-  new: () => write(), home: () => go({ m: "home" }), settings: () => { keep(); settings(); }, share, list: (d) => list("all", d.g === undefined ? {} : { g: +d.g }), pending: () => list("pending"),
+  new: () => write(), home: () => go({ m: "home" }), settings: () => { keep(); resend(); settings(); }, share, list: (d) => list("all", d.g === undefined ? {} : { g: +d.g }), pending: () => list("pending"),
   ask: () => { const q = asks()[0]; go(q ? { m: "ask", ...q } : { m: "home" }); },
   yes() { const { a, b, r } = view; S.links.push({ a, b, r, at: Date.now() }); S.asks = asks(); save(); go({ m: "link", a, b, now: 1 }, { link: a + b, lit: a + "|" + b }); },
   no() { S.no.push(pairKey(view.a, view.b)); S.asks = asks(); save(); ACT.ask(); },
   cut() { const k = pairKey(view.a, view.b); S.links = S.links.filter((l) => pairKey(l.a, l.b) !== k); save(); go({ m: "home" }); },
   card: (d) => { closeSheet(); go({ m: "card", id: d.id }); }, resume: (d) => write(d.id),
-  edit() { const c = card(view.id); job = { id: c.id, step: "home" }; drawPlace(c, c); },
+  edit() { const c = card(view.id); job = { id: c.id, step: "home", raw: c.raw || null }; drawPlace(c, c); },
   async find(d, b) {
     const id = view.id; b.disabled = true; b.textContent = "さがしています…";
     try { const r = await ai.similar(store.geminiKey(), card(id), S.cards); if (!card(id)) return; const q = pickSimilar(r.similar, id, S); S.asks = [...q, ...asks().filter((x) => !q.some((y) => pairKey(x.a, x.b) === pairKey(y.a, y.b)))]; save(); if (view.m === "card" && view.id === id) { if (q.length) go({ m: "ask", ...q[0] }); else { panel(); toast("いまは似ている玉がありません"); } } }
@@ -181,8 +209,8 @@ const ACT = {
   joinwith(d) { const a = job.from; job = { step: "home", a, b: d.id }; sheet("どこが似てる？", `<p><b>${esc(card(a).t)}</b> と <b>${esc(card(d.id).t)}</b></p><label for="why">どちらも、</label><input id="why" maxlength="200" placeholder="人が減って、お金が重くなった話"><div class="row">${btn("joinok", "つなぐ", "go")}</div>`); $("why").focus(); },
   joinok() { const { a, b } = job, r = $("why").value.trim(); if (!r) return toast("似ているところを一言だけ"); if (!linked(a, b)) S.links.push({ a, b, r, at: Date.now() }); S.asks = asks(); save(); closeSheet(); go({ m: "link", a, b, now: 1 }, { link: a + b, lit: a + "|" + b }); },
   research: () => research(), more: () => { const q = $("fm").value.trim(); if (q) research(q); },
-  later() { if (!keep(true)) return toast("ひっかかったことを書いてください"); closeSheet(); toast("「ひっかかり中」に入れました"); },
-  place, put, rewrite: () => { const c = card(job.id); if (done(c)) { job.check = ""; drawPlace(c, c); } else { c.q = $("eq").value.trim() || c.q; c.a = $("ea").value.trim() || c.a; save(); write(c.id); } },
+  later() { if (!keep(true)) return toast("ひっかかったことを書いてください"); job.sent = false; closeSheet(); toast("「ひっかかり中」に入れました"); },
+  place, manual, put, rewrite: () => { const c = card(job.id); c.q = $("eq").value.trim() || c.q; c.a = $("ea").value.trim() || c.a; save(); write(c.id); },
   async tidy(d, b) {
     if (!store.geminiKey()) return toast("設定でGeminiのキーを入れてください");
     const j = job, q = $("eq").value, a = $("ea").value, here = () => open(j) && b.isConnected; if (!q.trim() || !a.trim()) return toast("ひっかかった・納得した、の両方が要ります");
@@ -211,10 +239,12 @@ $("sheetBody").addEventListener("input", (e) => {
   if (["fg", "fs"].includes(e.target.id)) $("newsub").hidden = $("fs").value !== "";
 });
 $("sheetBody").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target.tagName === "INPUT") { e.preventDefault(); const next = { fm: "more", key: "setkey", why: "joinok" }[e.target.id]; if (next) ACT[next](); } });
-$("sheet").addEventListener("close", () => { if (job?.step === "write") { keep(true); } job = null; panel(); });
+$("sheet").addEventListener("close", () => { if (job?.step === "write") { keep(true); resend(); } job = null; panel(); });
 $("sheetX").onclick = closeSheet;
 $("zin").onclick = () => board.zoom(1.35); $("zout").onclick = () => board.zoom(1 / 1.35); $("zall").onclick = () => go({ m: "home" });
 addEventListener("storage", (e) => { if (store.isStoreKey(e.key)) { S = store.load(); go(view); } });
+addEventListener("online", work); document.addEventListener("visibilitychange", () => { if (!document.hidden) work(); });
 navigator.storage?.persist?.().catch(() => {});
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 go({ m: "home" });
+work();

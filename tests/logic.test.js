@@ -7,6 +7,10 @@ test("控えを書き出して読むと同じに戻る", () => {
   const s = { ...empty(), cards: [c("a"), c("b", { g: 7, sub: "Tennis" }), { id: "p", q: "まだ", a: "", t: "まだ", at: 2 }], links: [{ a: "a", b: "b", r: "似てる", at: 3 }] };
   assert.deepEqual(readState(JSON.parse(JSON.stringify(s))), s);
 });
+test("AIの順番待ちと、整える前の文は控えに残る", () => {
+  const s = { ...empty(), cards: [c("a", { check: "違うかも", raw: { q: "x", a: "y" } }), { id: "p", q: "まだ", a: "書いた", t: "まだ", at: 2, sent: true }] };
+  assert.deepEqual(readState(JSON.parse(JSON.stringify(s))), s);
+});
 test("違う形式は null、壊れた部分だけ捨てる", () => {
   for (const x of [null, [], {}, { app: "todolist", v: 1, cards: [], links: [] }]) assert.equal(readState(x), null);
   const s = readState({ ...empty(), cards: [c("a"), c("a"), c('x"><img>'), c("z", { g: 99 }), 3], links: [{ a: "a", b: "none", r: "" }, { a: "a", b: "a" }], no: ["a|none"] });
