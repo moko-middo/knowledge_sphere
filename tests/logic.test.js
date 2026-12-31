@@ -39,6 +39,7 @@ test("名前は12字まで", () => assert.equal(shortTitle("あ".repeat(13)), "�
 test("キーは AQ. でも AIza でも通し、切れたものは断る", () => {
   assert.equal(cleanKey(' "AQ.Ab8\n RN6" '), "AQ.Ab8RN6");
   assert.equal(keyProblem("AQ." + "a-_9".repeat(12)), ""); assert.equal(keyProblem("AIza" + "x".repeat(35)), "");
+  assert.match(keyProblem("github_pat_" + "x".repeat(82)), /GitHub/);
   assert.match(keyProblem("AQ.Ab8...x9Qk"), /省略/); assert.match(keyProblem("AQ.Ab8"), /短すぎ/);
   assert.match(keyError(401, "ACCESS_TOKEN_TYPE_UNSUPPORTED", ""), /正しくないキー/); assert.match(keyError(403, "", "Denied"), /403.*Denied/);
 });

@@ -80,7 +80,9 @@ export const bend = (p, q) => {
 /** 貼り付けで混じる空白・改行・引用符を取る */
 export const cleanKey = (k) => String(k).replace(/[\s\u200b-\u200d\ufeff"'「」]/g, "");
 /** 画面の省略表示を写したものなど、キーの形でなければ理由を返す */
+export const isGitHubKey = (k) => /^(github_pat_|gh[a-z]_)/.test(k);
 export function keyProblem(k) {
+  if (isGitHubKey(k)) return "これはGitHubのキーです。Geminiのキー（AQ. か AIza で始まるもの）を貼ってください。";
   if (/…|\.\.\.|\*|•/.test(k)) return "途中が省略されたキーのようです。AI Studioのコピーボタンで、全部をコピーしてください。";
   if (!/^[\w.\-]+$/.test(k)) return "キーに使えない文字が入っています。コピーし直してください。";
   return k.length < 30 ? `キーが短すぎます（${k.length}文字）。途中で切れていないか確かめてください。` : "";

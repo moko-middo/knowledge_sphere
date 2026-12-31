@@ -132,7 +132,7 @@ function hits() {
 function settings() {
   job = { step: "home" }; const m = store.meta(), own = store.ownKey();
   sheet("設定", `<h3>データの控え</h3><p class="note">玉はこの端末のブラウザの中だけにあります。ブラウザのデータを消すと一緒に消えるので、ときどきドライブに控えを送ってください。最後に送った日：${m.at ? new Date(m.at).toLocaleDateString("ja-JP") : "まだ"}</p><div class="row">${btn("share", "Googleドライブに保存", "go")}${btn("import", "ファイルから戻す")}${store.before() ? btn("undo", "戻す前の状態にする", "text") : ""}</div>
-<h3>Geminiのキー</h3><p class="note">${own ? "このアプリ用のキーを使っています。" : store.geminiKey() ? "英語のアプリで入れたキーを使っています。" : "まだありません。"}${store.geminiKey() ? `いま使うキー：${esc(keyHint(store.geminiKey()))}。` : ""}キーは控えのファイルには入りません。調べるときは、書いた内容がGoogleのAIに送られます。</p><label for="key">${own || store.geminiKey() ? "別のキーにするとき" : "キー"}</label><div class="line"><input id="key" type="password" autocomplete="off" placeholder="コピーしたキーを貼る">${btn("setkey", "保存")}</div><div class="row">${btn("ping", "使えるか確かめる")}${own ? btn("delkey", "キーを消す", "text") : ""}</div><p id="keymsg" class="warn" role="alert"></p>`);
+<h3>Geminiのキー</h3><p class="note">${own ? "このアプリ用のキーを使っています。" : store.geminiKey() ? "英語のアプリで入れたキーを使っています。" : "まだありません。"}${store.geminiKey() ? `いま使うキー：${esc(keyHint(store.geminiKey()))}。` : ""}キーは控えのファイルには入りません。調べるときは、書いた内容がGoogleのAIに送られます。</p><label for="key">${own || store.geminiKey() ? "別のキーにするとき" : "キー"}</label><div class="line"><input id="key" class="secret" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="コピーしたキーを貼る">${btn("setkey", "保存")}</div><div class="row">${btn("ping", "使えるか確かめる")}${own ? btn("delkey", "キーを消す", "text") : ""}</div><p id="keymsg" class="warn" role="alert"></p>`);
 }
 /** 欄に貼ってあるキーを保存する。形がおかしければ理由を出して false */
 function takeKey() {

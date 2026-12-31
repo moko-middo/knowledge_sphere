@@ -36,6 +36,7 @@ summary{min-height:44px;display:flex;align-items:center;color:var(--soft);cursor
 label{display:block;font-weight:600;font-size:15px;margin:0 0 4px}
 textarea,select,input:not([type=file]){width:100%;border:1px solid var(--line);border-radius:10px;background:var(--deep);padding:9px 12px;font-size:16px;margin-bottom:12px;min-height:44px}
 .line{display:flex;gap:8px;margin-bottom:14px}.line input:not([type=file]){flex:1;margin:0}.line button{flex:none}
+.secret:not(:placeholder-shown){-webkit-text-security:disc}
 textarea{field-sizing:content;max-height:40vh;resize:vertical}
 dialog{width:min(640px,100vw);max-width:none;height:100dvh;max-height:none;margin:0 auto;border:0;padding:0;background:#101819;color:var(--ink)}
 dialog[open]{display:flex;flex-direction:column}
